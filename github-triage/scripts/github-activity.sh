@@ -44,9 +44,16 @@ while [[ $# -gt 0 ]]; do
 done
 
 repo_pattern='^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'
-login_pattern='^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\[bot\])?$'
+login_pattern='^[A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?(\[bot\])?$'
+app_pattern='^app/[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$'
 [[ $repo =~ $repo_pattern ]] || usage_error "--repo must be an owner/repo name"
-[[ $login =~ $login_pattern ]] || usage_error "--user must be a GitHub login"
+if [[ $login =~ $app_pattern ]]; then
+  account_login="${login#app/}[bot]"
+elif [[ $login =~ $login_pattern ]]; then
+  account_login="$login"
+else
+  usage_error "--user must be a GitHub login"
+fi
 
 for dependency in gh jq; do
   command -v "$dependency" >/dev/null 2>&1 || fail "$dependency is required but was not found in PATH"
@@ -56,7 +63,7 @@ owner="${repo%%/*}"
 owner_lower=$(printf '%s' "$owner" | tr '[:upper:]' '[:lower:]')
 login_lower=$(printf '%s' "$login" | tr '[:upper:]' '[:lower:]')
 
-user_json=$(gh api "users/${login}") || fail "GitHub user lookup failed"
+user_json=$(gh api "users/${account_login}") || fail "GitHub user lookup failed"
 user_fields=$(jq -er '
   select(.created_at | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T"))
   | select(.type == "User" or .type == "Bot" or .type == "Organization")
@@ -83,10 +90,10 @@ search_count() {
   printf '%s\n' "$count"
 }
 
-repo_prs=$(search_count "repository PRs" "repo:$repo type:pr author:$login")
-repo_issues=$(search_count "repository issues" "repo:$repo type:issue author:$login")
-global_prs=$(search_count "global PRs" "author:$login type:pr")
-global_issues=$(search_count "global issues" "author:$login type:issue")
+repo_prs=$(search_count "repository PRs" "repo:$repo type:pr author:$account_login")
+repo_issues=$(search_count "repository issues" "repo:$repo type:issue author:$account_login")
+global_prs=$(search_count "global PRs" "author:$account_login type:pr")
+global_issues=$(search_count "global issues" "author:$account_login type:issue")
 
 signal="unknown"
 if [[ "$acct_type" == "Bot" ]]; then

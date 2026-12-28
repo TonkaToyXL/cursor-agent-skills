@@ -17,17 +17,24 @@ ln -s "$tr_path" "$tmp/tr"
 set -euo pipefail
 printf '%s\n' "$*" >> "$GH_CALLS"
 [[ $1 == api ]] || exit 2
+expected_login=
+case $MOCK_SCENARIO in
+  app-bot) expected_login='dependabot[bot]' ;;
+  managed-user) expected_login=mona-cat_octo ;;
+esac
 case ${2:-} in
   users/*)
+    [[ -z $expected_login || $2 == "users/$expected_login" ]] || exit 2
     case $MOCK_SCENARIO in
       user-error) exit 1 ;;
       missing-type) printf '%s\n' '{"created_at":"2011-01-25T18:44:36Z"}' ;;
-      bot) printf '%s\n' '{"created_at":"2011-01-25T18:44:36Z","type":"Bot"}' ;;
+      bot|app-bot) printf '%s\n' '{"created_at":"2011-01-25T18:44:36Z","type":"Bot"}' ;;
       *) printf '%s\n' '{"created_at":"2011-01-25T18:44:36Z","type":"User"}' ;;
     esac
     ;;
   --method)
     [[ $3 == GET && $4 == search/issues && $5 == -f && $7 == -f && $8 == per_page=1 ]] || exit 2
+    [[ -z $expected_login || $6 == *" author:$expected_login" || $6 == "q=author:$expected_login "* ]] || exit 2
     case $6 in
       'q=repo:'*' type:pr author:'*) count=2 ;;
       'q=repo:'*' type:issue author:'*) count=1 ;;
@@ -97,6 +104,12 @@ expect 'case-insensitive owner' 0 'signal: owner.'
 run bot --repo example/project --user 'example-bot[bot]'
 expect 'bot login and account type' 0 'signal: bot.'
 
+run app-bot --repo example/project --user app/dependabot
+expect 'GitHub App login normalized for REST and search' 0 'signal: bot.'
+
+run managed-user --repo example/project --user mona-cat_octo
+expect 'Enterprise Managed User login preserved for REST and search' 0 'signal: known contributor.'
+
 run zero-activity --repo example/project --global octocat
 expect 'zero activity and legacy --global' 0 'repo 0 PRs/0 issues; GitHub 0 PRs/0 issues; signal: new or low-signal.'
 
@@ -144,6 +157,10 @@ expect_no_calls
 
 run valid --repo example/project --user 'octocat?unexpected'
 expect 'invalid user path characters' 1 '--user must be a GitHub login'
+expect_no_calls
+
+run valid --repo example/project --user 'app/invalid_slug'
+expect 'invalid GitHub App slug' 1 '--user must be a GitHub login'
 expect_no_calls
 
 run valid --repo 'example/project unexpected' --user octocat
