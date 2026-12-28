@@ -30,6 +30,8 @@ Spend disproportionate effort here. **Be aggressive. Be creative. Refuse to give
 
 Build the right feedback loop, and the bug is 90% fixed.
 
+Redact secrets and tokens from captured payloads, HARs, dumps, and logs before storing or sharing them. Keep those artifacts out of git.
+
 ### Iterate on the loop itself
 
 Treat the loop as a product. Once you have _a_ loop, ask:
